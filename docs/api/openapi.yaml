@@ -1,0 +1,628 @@
+openapi: 3.0.3
+info:
+  title: Order Management System API
+  description: |
+    Внутрішній REST API для Angular SPA застосунку управління замовленнями.
+    
+    API є зв'язком між frontend (Angular SPA) та мікросервісами бекенду.
+    Використовується виключно внутрішнім SPA-клієнтом.
+    
+    ## Сервіси
+    - **Auth Service** — автентифікація та авторизація (JWT)
+    - **Order Service** — бізнес-логіка замовлень
+    - **Catalog Service** — управління каталогом та кошиком
+  version: 1.0.0
+  contact:
+    name: Order Management Team
+
+servers:
+  - url: http://localhost/api/v1
+    description: Local development (via Nginx)
+  - url: https://staging.order-mgmt.example.com/api/v1
+    description: Staging environment
+
+tags:
+  - name: Auth
+    description: Автентифікація та реєстрація
+  - name: Orders
+    description: Управління замовленнями (FR-02, FR-03)
+  - name: Catalog
+    description: Каталог товарів та кошик (FR-01)
+
+# ─────────────────────────────────────────────
+# SECURITY
+# ─────────────────────────────────────────────
+security:
+  - bearerAuth: []
+
+# ─────────────────────────────────────────────
+# PATHS
+# ─────────────────────────────────────────────
+paths:
+
+  # ── AUTH ──────────────────────────────────
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Авторизація користувача
+      description: Повертає JWT access token. Токен необхідно передавати у заголовку `Authorization: Bearer <token>`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: user@example.com
+              password: "P@ssword123"
+      responses:
+        '200':
+          description: Успішна авторизація
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Реєстрація нового користувача
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Користувача створено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '409':
+          description: Email вже зайнятий
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  # ── ORDERS ────────────────────────────────
+  /orders:
+    get:
+      tags: [Orders]
+      summary: Список замовлень
+      description: Повертає список замовлень. Клієнт бачить тільки свої; менеджер та адмін — всі.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+          description: Фільтр за статусом
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Список замовлень
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Orders]
+      summary: Створити замовлення (FR-02)
+      description: Створює нове замовлення на основі поточного кошика користувача.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+            example:
+              paymentMethod: CARD
+              deliveryMethod: COURIER
+              deliveryAddress: "вул. Головна, 1, Чернівці"
+      responses:
+        '201':
+          description: Замовлення створено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          description: Кошик порожній
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /orders/{id}:
+    get:
+      tags: [Orders]
+      summary: Отримати замовлення за ID (FR-03)
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Замовлення знайдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /orders/{id}/status:
+    patch:
+      tags: [Orders]
+      summary: Змінити статус замовлення (FR-03)
+      description: Доступно тільки для ролей `MANAGER` та `ADMIN`.
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrderStatusRequest'
+            example:
+              status: PROCESSING
+      responses:
+        '200':
+          description: Статус оновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          description: Недопустимий перехід статусу
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ── CATALOG ───────────────────────────────
+  /products:
+    get:
+      tags: [Catalog]
+      summary: Список товарів (FR-01)
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: Пошук за назвою
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        '200':
+          description: Список товарів
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductListResponse'
+
+  /cart:
+    get:
+      tags: [Catalog]
+      summary: Отримати кошик (FR-01)
+      responses:
+        '200':
+          description: Поточний кошик користувача
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Catalog]
+      summary: Додати товар до кошика (FR-01)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddToCartRequest'
+            example:
+              productId: "550e8400-e29b-41d4-a716-446655440000"
+              quantity: 2
+      responses:
+        '200':
+          description: Кошик оновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '400':
+          description: Недостатньо товару на складі
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /cart/{productId}:
+    delete:
+      tags: [Catalog]
+      summary: Видалити товар з кошика (FR-01)
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Товар видалено з кошика
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+# ─────────────────────────────────────────────
+# COMPONENTS
+# ─────────────────────────────────────────────
+components:
+
+  # ── SECURITY SCHEMES ──────────────────────
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  # ── PARAMETERS ────────────────────────────
+  parameters:
+    IdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: UUID ресурсу
+
+  # ── SCHEMAS ───────────────────────────────
+  schemas:
+
+    # Auth
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+
+    RegisterRequest:
+      type: object
+      required: [email, password, name]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+        name:
+          type: string
+          minLength: 2
+
+    AuthResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+          description: JWT Bearer token
+        user:
+          $ref: '#/components/schemas/User'
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        role:
+          type: string
+          enum: [CLIENT, MANAGER, ADMIN]
+
+    # Orders
+    OrderStatus:
+      type: string
+      enum: [NEW, PAID, PROCESSING, SHIPPED, DONE, CANCELLED]
+      description: |
+        Можливі переходи: NEW → PAID → PROCESSING → SHIPPED → DONE
+        або будь-який статус → CANCELLED
+
+    Order:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        paymentMethod:
+          type: string
+          enum: [CARD, CASH_ON_DELIVERY]
+        deliveryMethod:
+          type: string
+          enum: [COURIER, PICKUP, POSTAL]
+        deliveryAddress:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItem'
+        totalPrice:
+          type: number
+          format: decimal
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    OrderItem:
+      type: object
+      properties:
+        productId:
+          type: string
+          format: uuid
+        productName:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        unitPrice:
+          type: number
+          format: decimal
+
+    OrderListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    CreateOrderRequest:
+      type: object
+      required: [paymentMethod, deliveryMethod]
+      properties:
+        paymentMethod:
+          type: string
+          enum: [CARD, CASH_ON_DELIVERY]
+        deliveryMethod:
+          type: string
+          enum: [COURIER, PICKUP, POSTAL]
+        deliveryAddress:
+          type: string
+          description: Обов'язково для COURIER та POSTAL
+
+    UpdateOrderStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+
+    # Catalog
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        price:
+          type: number
+          format: decimal
+        stock:
+          type: integer
+          minimum: 0
+
+    ProductListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    Cart:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CartItem'
+        totalPrice:
+          type: number
+          format: decimal
+
+    CartItem:
+      type: object
+      properties:
+        productId:
+          type: string
+          format: uuid
+        productName:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        unitPrice:
+          type: number
+          format: decimal
+
+    AddToCartRequest:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+
+    # Common
+    PaginationMeta:
+      type: object
+      properties:
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+        totalPages:
+          type: integer
+
+    ErrorResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+        message:
+          type: string
+        error:
+          type: string
+      example:
+        statusCode: 404
+        message: "Order not found"
+        error: "Not Found"
+
+    ValidationErrorResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 422
+        message:
+          type: array
+          items:
+            type: string
+          example: ["email must be an email", "password must be longer than 8 characters"]
+        error:
+          type: string
+          example: "Unprocessable Entity"
+
+  # ── RESPONSES ─────────────────────────────
+  responses:
+    Unauthorized:
+      description: Не авторизований — відсутній або недійсний JWT токен
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            statusCode: 401
+            message: "Unauthorized"
+            error: "Unauthorized"
+
+    Forbidden:
+      description: Недостатньо прав для виконання дії
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            statusCode: 403
+            message: "Forbidden resource"
+            error: "Forbidden"
+
+    NotFound:
+      description: Ресурс не знайдено
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            statusCode: 404
+            message: "Resource not found"
+            error: "Not Found"
+
+    ValidationError:
+      description: Помилка валідації вхідних даних
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationErrorResponse'

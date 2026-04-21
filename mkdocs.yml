@@ -21,8 +21,18 @@ nav:
       - Специфікація системи (SSD): architecture/SSD.md
       - Дизайн системи (SDD): architecture/SDD.md
       - Інфраструктура (ISD): architecture/ISD.md
+  - API:
+      - Swagger UI: api/swagger.md
+  - UI:
+      - Компоненти: storybooks.md
   - Якість:
       - Стратегія тестування: quality/test-strategy.md
       - Матриця простежуваності: quality/traceability-matrix.md
   - Розробнику:
       - Onboarding: developer/onboarding.md
+      - CI/CD Документація: ci-cd-docs.md
+      - Definition of Done: definition-of-done.md
+
+markdown_extensions:
+  - admonition
+  - pymdownx.superfences
