@@ -36,3 +36,11 @@ nav:
 markdown_extensions:
   - admonition
   - pymdownx.superfences
+  - attr_list
+  - md_in_html
+
+plugins:
+  - search
+
+extra_files:
+  - api/openapi.yaml
